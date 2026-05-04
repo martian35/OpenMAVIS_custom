@@ -298,10 +298,13 @@ std::vector<float> Converter::toEuler(const cv::Mat &R)
 }
 
 Sophus::SE3<float> Converter::toSophus(const cv::Mat &T) {
-    Eigen::Matrix<double,3,3> eigMat = toMatrix3d(T.rowRange(0,3).colRange(0,3));
+    cv::Mat T32;
+    T.convertTo(T32, CV_32F);
+
+    Eigen::Matrix<double,3,3> eigMat = toMatrix3d(T32.rowRange(0,3).colRange(0,3));
     Eigen::Quaternionf q(eigMat.cast<float>());
 
-    Eigen::Matrix<float,3,1> t = toVector3d(T.rowRange(0,3).col(3)).cast<float>();
+    Eigen::Matrix<float,3,1> t = toVector3d(T32.rowRange(0,3).col(3)).cast<float>();
 
     return Sophus::SE3<float>(q,t);
 }

@@ -73,6 +73,8 @@ cv::Mat FrameDrawer::DrawFrame(float imageScale)
             mState=Tracking::NO_IMAGES_YET;
 
         mIm.copyTo(im);
+        if(im.empty())
+            im = cv::Mat(480,640,CV_8UC3, cv::Scalar(0,0,0));
 
         if(mState==Tracking::NOT_INITIALIZED)
         {
@@ -225,6 +227,8 @@ cv::Mat FrameDrawer::DrawRightFrame(float imageScale)
             mState=Tracking::NO_IMAGES_YET;
 
         mImRight.copyTo(im);
+        if(im.empty())
+            im = cv::Mat(480,640,CV_8UC3, cv::Scalar(0,0,0));
 
         if(mState==Tracking::NOT_INITIALIZED)
         {
@@ -350,6 +354,8 @@ cv::Mat FrameDrawer::DrawSideLeftFrame(float imageScale)
             mState=Tracking::NO_IMAGES_YET;
 
         mImSideLeft.copyTo(im);
+        if(im.empty())
+            im = cv::Mat(480,640,CV_8UC3, cv::Scalar(0,0,0));
 
         if(mState==Tracking::NOT_INITIALIZED)
         {
@@ -475,6 +481,8 @@ cv::Mat FrameDrawer::DrawSideRightFrame(float imageScale)
             mState=Tracking::NO_IMAGES_YET;
 
         mImSideRight.copyTo(im);
+        if(im.empty())
+            im = cv::Mat(480,640,CV_8UC3, cv::Scalar(0,0,0));
 
         if(mState==Tracking::NOT_INITIALIZED)
         {

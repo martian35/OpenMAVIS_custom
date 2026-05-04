@@ -1721,7 +1721,7 @@ namespace ORB_SLAM3
             MapPoint* pMP = vpPoints[iMP];
 
             // Discard Bad MapPoints and already found
-            if(pMP->isBad() || spAlreadyFound.count(pMP))
+            if(!pMP || pMP->isBad() || spAlreadyFound.count(pMP))
                 continue;
 
             std::vector<std::pair<int, int>> indicesInKF;
@@ -1736,6 +1736,8 @@ namespace ORB_SLAM3
             {
                 const auto& camId = camId_KpId.first;
                 const auto& kpId = camId_KpId.second;
+                if(kpId < 0)
+                    continue;
 
                 // Calculate Tiw
                 Sophus::SE3f Tlw = Sophus::SE3f(Scw.rotationMatrix(), Scw.translation() / Scw.scale());
@@ -1755,7 +1757,11 @@ namespace ORB_SLAM3
                 if (p3Dc(2) < 0.0f)
                     continue;
 
-                const Eigen::Vector2f uv = pKF->GetCamera(camId)->project(p3Dc);
+                GeometricCamera* pCamera = pKF->GetCamera(camId);
+                if(!pCamera)
+                    continue;
+
+                const Eigen::Vector2f uv = pCamera->project(p3Dc);
 
                 // Point must be inside the image
                 if(!pKF->IsInImage(uv(0),uv(1)))

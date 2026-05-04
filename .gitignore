@@ -84,6 +84,9 @@ Time*
 Table_Euroc
 Table_TUMVI_rooms/
 *.pyc
+__pycache__/
+.DS_Store
+._.DS_Store
 *.osa
 .idea/
 my_settings.txt
@@ -93,3 +96,10 @@ borrar/*
 */ExecMean.txt
 cmake-build-debug/
 cmake-build-release/
+
+# Local datasets and generated evaluation artifacts
+datasets/
+arIaData/
+evaluation/*
+!evaluation/
+!evaluation/*.py

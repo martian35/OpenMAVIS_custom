@@ -43,6 +43,13 @@ Camera2.p2: -3.55590700e-05
 Camera.width: 752
 Camera.height: 480
 
+# Overlapping area between images
+Camera1.overlappingBegin: 0
+Camera1.overlappingEnd: 752
+
+Camera2.overlappingBegin: 0
+Camera2.overlappingEnd: 752
+
 # Camera frames per second 
 Camera.fps: 20
 
@@ -111,4 +118,3 @@ Viewer.ViewpointY: -0.7
 Viewer.ViewpointZ: -1.8
 Viewer.ViewpointF: 500.0
 Viewer.imageViewScale: 1.0
-

@@ -31,6 +31,7 @@
 #include "Optimizer.h"
 #include "Pinhole.h"
 #include "KannalaBrandt8.h"
+#include "Fisheye624.h"
 #include "MLPnPsolver.h"
 #include "GeometricTools.h"
 
@@ -115,6 +116,10 @@ Tracking::Tracking(System *pSys, ORBVocabulary* pVoc, FrameDrawer *pFrameDrawer,
         else if(pCam->GetType() == GeometricCamera::CAM_FISHEYE)
         {
             std::cout << " is fisheye" << std::endl;
+        }
+        else if(pCam->GetType() == GeometricCamera::CAM_FISHEYE624)
+        {
+            std::cout << " is Fisheye624" << std::endl;
         }
         else
         {
@@ -565,12 +570,16 @@ void Tracking::newParameterLoader(Settings *settings) {
 
     if(mSensor==System::STEREO || mSensor==System::IMU_STEREO || mSensor==System::IMU_RGBD || mSensor==System::IMU_MULTI)
     {
-        mpCamera2 = settings->camera2();
-        mpCamera2 = mpAtlas->AddCamera(mpCamera2);
-
-        mTlr = settings->Tlr();
-
-        mpFrameDrawer->both = true;
+        if(settings->cameraType() == Settings::Rectified){
+            mpCamera2 = nullptr;
+            mpFrameDrawer->both = false;
+        }
+        else{
+            mpCamera2 = settings->camera2();
+            mpCamera2 = mpAtlas->AddCamera(mpCamera2);
+            mTlr = settings->Tlr();
+            mpFrameDrawer->both = true;
+        }
     }
 
     if(mSensor==System::STEREO || mSensor==System::RGBD || mSensor==System::IMU_STEREO || mSensor==System::IMU_RGBD || mSensor==System::IMU_MULTI){
@@ -1657,6 +1666,7 @@ Sophus::SE3f Tracking::GrabImageRGBD(const cv::Mat &imRGB,const cv::Mat &imD, co
 Sophus::SE3f Tracking::GrabImageMonocular(const cv::Mat &im, const double &timestamp, string filename)
 {
     mImGray = im;
+    mImLeft = im;
     if(mImGray.channels()==3)
     {
         if(mbRGB)

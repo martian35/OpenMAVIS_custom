@@ -22,6 +22,7 @@
 #include "GeometricCamera.h"
 #include "Pinhole.h"
 #include "KannalaBrandt8.h"
+#include "Fisheye624.h"
 
 namespace ORB_SLAM3
 {
@@ -136,6 +137,14 @@ GeometricCamera* Atlas::AddCamera(GeometricCamera* pCam)
         else if(pCam->GetType() == GeometricCamera::CAM_FISHEYE)
         {
             if(((KannalaBrandt8*)pCam_i)->IsEqual(pCam))
+            {
+                bAlreadyInMap = true;
+                index_cam = i;
+            }
+        }
+        else if(pCam->GetType() == GeometricCamera::CAM_FISHEYE624)
+        {
+            if(((Fisheye624*)pCam_i)->IsEqual(pCam))
             {
                 bAlreadyInMap = true;
                 index_cam = i;

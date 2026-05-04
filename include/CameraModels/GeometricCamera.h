@@ -54,8 +54,8 @@ namespace ORB_SLAM3 {
 
 
     public:
-        GeometricCamera() {}
-        GeometricCamera(const std::vector<float> &_vParameters) : mvParameters(_vParameters) {}
+        GeometricCamera() : mvLappingArea(2,0) {}
+        GeometricCamera(const std::vector<float> &_vParameters) : mvParameters(_vParameters), mvLappingArea(2,0) {}
         ~GeometricCamera() {}
 
         virtual cv::Point2f project(const cv::Point3f &p3D) = 0;
@@ -88,12 +88,15 @@ namespace ORB_SLAM3 {
                                  const float sigmaLevel1, const float sigmaLevel2,
                                  Eigen::Vector3f& x3Dtriangulated) = 0;
 
+        virtual float TriangulateMatches(GeometricCamera* pCamera2, const cv::KeyPoint& kp1, const cv::KeyPoint& kp2, const Eigen::Matrix3f& R12, const Eigen::Vector3f& t12, const float sigmaLevel, const float unc, Eigen::Vector3f& p3D) {return -1.0f;}
+
         unsigned int GetId() { return mnId; }
 
         unsigned int GetType() { return mnType; }
 
         const static unsigned int CAM_PINHOLE = 0;
         const static unsigned int CAM_FISHEYE = 1;
+        const static unsigned int CAM_FISHEYE624 = 2;
 
         static long unsigned int nNextId;
 
@@ -103,6 +106,9 @@ namespace ORB_SLAM3 {
         unsigned int mnId;
 
         unsigned int mnType;
+
+    public:
+        std::vector<int> mvLappingArea;
     };
 }
 

@@ -353,7 +353,7 @@ void Viewer::Run()
         cv::Mat toShow;
         cv::Mat im = mpFrameDrawer->DrawFrame(trackedImageScale);
 
-        if(mpTracker->mSensor == mpSystem->STEREO || mpTracker->mSensor == mpSystem->IMU_STEREO || mpTracker->mSensor == mpSystem->IMU_RGBD){
+        if((mpTracker->mSensor == mpSystem->STEREO || mpTracker->mSensor == mpSystem->IMU_STEREO || mpTracker->mSensor == mpSystem->IMU_RGBD) && both){
             cv::Mat imRight = mpFrameDrawer->DrawRightFrame(trackedImageScale);
             cv::hconcat(im,imRight,toShow);
         }

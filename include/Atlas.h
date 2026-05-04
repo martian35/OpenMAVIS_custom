@@ -25,6 +25,7 @@
 #include "GeometricCamera.h"
 #include "Pinhole.h"
 #include "KannalaBrandt8.h"
+#include "Fisheye624.h"
 
 #include <set>
 #include <mutex>
@@ -41,6 +42,7 @@ class KeyFrame;
 class KeyFrameDatabase;
 class Frame;
 class KannalaBrandt8;
+class Fisheye624;
 class Pinhole;
 
 //BOOST_CLASS_EXPORT_GUID(Pinhole, "Pinhole")
@@ -55,6 +57,7 @@ class Atlas
     {
         ar.template register_type<Pinhole>();
         ar.template register_type<KannalaBrandt8>();
+        ar.template register_type<Fisheye624>();
 
         // Save/load a set structure, the set structure is broken in libboost 1.58 for ubuntu 16.04, a vector is serializated
         //ar & mspMaps;

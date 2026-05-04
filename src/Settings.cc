@@ -25,6 +25,7 @@
 
 #include "CameraModels/Pinhole.h"
 #include "CameraModels/KannalaBrandt8.h"
+#include "CameraModels/Fisheye624.h"
 
 #include "System.h"
 
@@ -285,6 +286,42 @@ namespace ORB_SLAM3 {
                 static_cast<KannalaBrandt8*>(calibration1_)->mvLappingArea = vOverlapping;
             }
         }
+        else if(cameraModel == "Fisheye624"){
+            cameraType_ = Fisheye624Type;
+
+            //Read intrinsic parameters
+            float fx = readParameter<float>(fSettings,"Camera1.fx",found);
+            float fy = readParameter<float>(fSettings,"Camera1.fy",found);
+            float cx = readParameter<float>(fSettings,"Camera1.cx",found);
+            float cy = readParameter<float>(fSettings,"Camera1.cy",found);
+
+            float k1 = readParameter<float>(fSettings,"Camera1.k1",found);
+            float k2 = readParameter<float>(fSettings,"Camera1.k2",found);
+            float k3 = readParameter<float>(fSettings,"Camera1.k3",found);
+            float k4 = readParameter<float>(fSettings,"Camera1.k4",found);
+            float k5 = readParameter<float>(fSettings,"Camera1.k5",found);
+            float k6 = readParameter<float>(fSettings,"Camera1.k6",found);
+            float p1 = readParameter<float>(fSettings,"Camera1.p1",found);
+            float p2 = readParameter<float>(fSettings,"Camera1.p2",found);
+            float s1 = readParameter<float>(fSettings,"Camera1.s1",found);
+            float s2 = readParameter<float>(fSettings,"Camera1.s2",found);
+            float s3 = readParameter<float>(fSettings,"Camera1.s3",found);
+            float s4 = readParameter<float>(fSettings,"Camera1.s4",found);
+
+            vCalibration = {fx,fy,cx,cy,k1,k2,k3,k4,k5,k6,p1,p2,s1,s2,s3,s4};
+
+            calibration1_ = new Fisheye624(vCalibration);
+            originalCalib1_ = new Fisheye624(vCalibration);
+
+            if(sensor_ == System::STEREO || sensor_ == System::IMU_STEREO || sensor_ == System::IMU_MULTI){
+                int colBegin = readParameter<int>(fSettings,"Camera1.overlappingBegin",found);
+                int colEnd = readParameter<int>(fSettings,"Camera1.overlappingEnd",found);
+                vector<int> vOverlapping = {colBegin, colEnd};
+
+                calibration1_->mvLappingArea = vOverlapping;
+                static_cast<Fisheye624*>(calibration1_)->mvLappingArea = vOverlapping;
+            }
+        }
         else{
             cerr << "Error: " << cameraModel << " not known" << endl;
             exit(-1);
@@ -356,6 +393,51 @@ namespace ORB_SLAM3 {
             vector<int> vOverlapping = {colBegin, colEnd};
 
             static_cast<KannalaBrandt8*>(calibration2_)->mvLappingArea = vOverlapping;
+        }
+        else if(cameraType_ == Fisheye624Type){
+            //Read intrinsic parameters
+            float fx = readParameter<float>(fSettings,"Camera2.fx",found);
+            float fy = readParameter<float>(fSettings,"Camera2.fy",found);
+            float cx = readParameter<float>(fSettings,"Camera2.cx",found);
+            float cy = readParameter<float>(fSettings,"Camera2.cy",found);
+
+            float k1 = readParameter<float>(fSettings,"Camera2.k1",found);
+            float k2 = readParameter<float>(fSettings,"Camera2.k2",found);
+            float k3 = readParameter<float>(fSettings,"Camera2.k3",found);
+            float k4 = readParameter<float>(fSettings,"Camera2.k4",found);
+            float k5 = readParameter<float>(fSettings,"Camera2.k5",found);
+            float k6 = readParameter<float>(fSettings,"Camera2.k6",found);
+            float p1 = readParameter<float>(fSettings,"Camera2.p1",found);
+            float p2 = readParameter<float>(fSettings,"Camera2.p2",found);
+            float s1 = readParameter<float>(fSettings,"Camera2.s1",found);
+            float s2 = readParameter<float>(fSettings,"Camera2.s2",found);
+            float s3 = readParameter<float>(fSettings,"Camera2.s3",found);
+            float s4 = readParameter<float>(fSettings,"Camera2.s4",found);
+
+            vCalibration = {fx,fy,cx,cy,k1,k2,k3,k4,k5,k6,p1,p2,s1,s2,s3,s4};
+
+            calibration2_ = new Fisheye624(vCalibration);
+            originalCalib2_ = new Fisheye624(vCalibration);
+
+            int colBegin = readParameter<int>(fSettings,"Camera2.overlappingBegin",found);
+            int colEnd = readParameter<int>(fSettings,"Camera2.overlappingEnd",found);
+            vector<int> vOverlapping = {colBegin, colEnd};
+
+            calibration2_->mvLappingArea = vOverlapping;
+            static_cast<Fisheye624*>(calibration2_)->mvLappingArea = vOverlapping;
+        }
+        else if(cameraType_ == Rectified){
+            // Rectified stereo images are already ideal pinhole images, so the
+            // right camera still needs a calibration object but no distortion.
+            float fx = readParameter<float>(fSettings,"Camera2.fx",found);
+            float fy = readParameter<float>(fSettings,"Camera2.fy",found);
+            float cx = readParameter<float>(fSettings,"Camera2.cx",found);
+            float cy = readParameter<float>(fSettings,"Camera2.cy",found);
+
+            vCalibration = {fx, fy, cx, cy};
+
+            calibration2_ = new Pinhole(vCalibration);
+            originalCalib2_ = new Pinhole(vCalibration);
         }
 
         //Load stereo extrinsic calibration
@@ -592,6 +674,17 @@ namespace ORB_SLAM3 {
                             static_cast<KannalaBrandt8 *>(calibration4_)->mvLappingArea[1] *= scaleColFactor;
                         }
                     }
+                    else if(cameraType_ == Fisheye624Type){
+                        calibration1_->mvLappingArea[0] *= scaleColFactor;
+                        calibration1_->mvLappingArea[1] *= scaleColFactor;
+                        static_cast<Fisheye624*>(calibration1_)->mvLappingArea[0] *= scaleColFactor;
+                        static_cast<Fisheye624*>(calibration1_)->mvLappingArea[1] *= scaleColFactor;
+
+                        calibration2_->mvLappingArea[0] *= scaleColFactor;
+                        calibration2_->mvLappingArea[1] *= scaleColFactor;
+                        static_cast<Fisheye624*>(calibration2_)->mvLappingArea[0] *= scaleColFactor;
+                        static_cast<Fisheye624*>(calibration2_)->mvLappingArea[1] *= scaleColFactor;
+                    }
                 }
             }
         }
@@ -735,8 +828,14 @@ namespace ORB_SLAM3 {
         if(settings.cameraType_ == Settings::PinHole || settings.cameraType_ ==  Settings::Rectified){
             output << "Pinhole";
         }
-        else{
+        else if(settings.cameraType_ == Settings::KannalaBrandt){
             output << "Kannala-Brandt";
+        }
+        else if(settings.cameraType_ == Settings::Fisheye624Type){
+            output << "Fisheye624";
+        }
+        else{
+            output << "Unknown";
         }
         output << ")" << ": [";
         for(size_t i = 0; i < settings.originalCalib1_->size(); i++){
@@ -757,8 +856,14 @@ namespace ORB_SLAM3 {
             if(settings.cameraType_ == Settings::PinHole || settings.cameraType_ ==  Settings::Rectified){
                 output << "Pinhole";
             }
-            else{
+            else if(settings.cameraType_ == Settings::KannalaBrandt){
                 output << "Kannala-Brandt";
+            }
+            else if(settings.cameraType_ == Settings::Fisheye624Type){
+                output << "Fisheye624";
+            }
+            else{
+                output << "Unknown";
             }
             output << ")" << ": [";
             for (size_t i = 0; i < settings.originalCalib2_->size(); i++){
@@ -780,8 +885,14 @@ namespace ORB_SLAM3 {
             if(settings.cameraType_ == Settings::PinHole || settings.cameraType_ ==  Settings::Rectified){
                 output << "Pinhole";
             }
-            else{
+            else if(settings.cameraType_ == Settings::KannalaBrandt){
                 output << "Kannala-Brandt";
+            }
+            else if(settings.cameraType_ == Settings::Fisheye624Type){
+                output << "Fisheye624";
+            }
+            else{
+                output << "Unknown";
             }
             output << ")" << ": [";
             for (size_t i = 0; i < settings.originalCalib3_->size(); i++){
@@ -793,8 +904,14 @@ namespace ORB_SLAM3 {
             if(settings.cameraType_ == Settings::PinHole || settings.cameraType_ ==  Settings::Rectified){
                 output << "Pinhole";
             }
-            else{
+            else if(settings.cameraType_ == Settings::KannalaBrandt){
                 output << "Kannala-Brandt";
+            }
+            else if(settings.cameraType_ == Settings::Fisheye624Type){
+                output << "Fisheye624";
+            }
+            else{
+                output << "Unknown";
             }
             output << ")" << ": [";
             for (size_t i = 0; i < settings.originalCalib4_->size(); i++){
@@ -837,7 +954,7 @@ namespace ORB_SLAM3 {
             output << " ]" << endl;
 
             if((settings.sensor_ == System::STEREO || settings.sensor_ == System::IMU_STEREO || settings.sensor_ == System::IMU_MULTI) &&
-                settings.cameraType_ == Settings::KannalaBrandt){
+                (settings.cameraType_ == Settings::KannalaBrandt || settings.cameraType_ == Settings::Fisheye624Type)){
                 output << "\t-Camera 2 parameters after resize: [ ";
                 for(size_t i = 0; i < settings.calibration2_->size(); i++){
                     output << " " << settings.calibration2_->getParameter(i);
@@ -846,7 +963,7 @@ namespace ORB_SLAM3 {
             }
 
             if((settings.sensor_ == System::IMU_MULTI) &&
-                settings.cameraType_ == Settings::KannalaBrandt){
+                (settings.cameraType_ == Settings::KannalaBrandt || settings.cameraType_ == Settings::Fisheye624Type)){
                 output << "\t-Camera 3 parameters after resize: [ ";
                 for(size_t i = 0; i < settings.calibration3_->size(); i++){
                     output << " " << settings.calibration3_->getParameter(i);
@@ -879,6 +996,12 @@ namespace ORB_SLAM3 {
                     output << "\t-Camera 3 overlapping area: [ " << vOverlapping3[0] << " , " << vOverlapping3[1] << " ]" << endl;
                     output << "\t-Camera 4 overlapping area: [ " << vOverlapping4[0] << " , " << vOverlapping4[1] << " ]" << endl;
                 }
+            }
+            else if(settings.cameraType_ == Settings::Fisheye624Type){
+                auto vOverlapping1 = static_cast<Fisheye624*>(settings.calibration1_)->mvLappingArea;
+                auto vOverlapping2 = static_cast<Fisheye624*>(settings.calibration2_)->mvLappingArea;
+                output << "\t-Camera 1 overlapping area: [ " << vOverlapping1[0] << " , " << vOverlapping1[1] << " ]" << endl;
+                output << "\t-Camera 2 overlapping area: [ " << vOverlapping2[0] << " , " << vOverlapping2[1] << " ]" << endl;
             }
         }
 
