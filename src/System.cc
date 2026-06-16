@@ -35,9 +35,70 @@
 #include <boost/archive/binary_oarchive.hpp>
 #include <boost/archive/xml_iarchive.hpp>
 #include <boost/archive/xml_oarchive.hpp>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <cerrno>
+#include <cstring>
 
 namespace ORB_SLAM3
 {
+
+namespace
+{
+bool EnsureDirectoryRecursive(const std::string &path)
+{
+    if(path.empty())
+        return false;
+
+    std::string current;
+    if(path[0] == '/')
+        current = "/";
+
+    std::stringstream ss(path);
+    std::string part;
+    while(std::getline(ss, part, '/'))
+    {
+        if(part.empty())
+            continue;
+
+        if(!current.empty() && current.back() != '/')
+            current += "/";
+        current += part;
+
+        if(mkdir(current.c_str(), 0777) != 0)
+        {
+            if(errno == EEXIST)
+                continue;
+
+            struct stat st;
+            if(stat(current.c_str(), &st) == 0 && S_ISDIR(st.st_mode))
+                continue;
+
+            std::cerr << "ERROR: failed to create directory " << current
+                      << " (" << std::strerror(errno) << ")" << std::endl;
+            return false;
+        }
+    }
+    return true;
+}
+
+std::string MatrixToJsonArray(const Eigen::Matrix4f &mat)
+{
+    std::ostringstream oss;
+    oss << "[";
+    for(int r = 0; r < 4; ++r)
+    {
+        for(int c = 0; c < 4; ++c)
+        {
+            if(r != 0 || c != 0)
+                oss << ",";
+            oss << std::setprecision(9) << mat(r,c);
+        }
+    }
+    oss << "]";
+    return oss.str();
+}
+} // namespace
 
 Verbose::eLevel Verbose::th = Verbose::VERBOSITY_NORMAL;
 
@@ -762,6 +823,207 @@ void System::SaveKeyFrameTrajectoryTUM(const string &filename)
     }
 
     f.close();
+}
+
+void System::SaveKeyFrameDatasetFor3DGS(const string &dirname)
+{
+    cout << endl << "Saving 3DGS bridge export to " << dirname << " ..." << endl;
+
+    if(!EnsureDirectoryRecursive(dirname))
+        return;
+
+    const string keyframes_file = dirname + "/keyframes.jsonl";
+    const string map_points_file = dirname + "/map_points.jsonl";
+    const string observations_file = dirname + "/observations.jsonl";
+    const string full_frames_file = dirname + "/full_frames_raw_world.jsonl";
+    const string summary_file = dirname + "/export_summary.txt";
+
+    vector<KeyFrame*> vpKFs = mpAtlas->GetAllKeyFrames();
+    vector<MapPoint*> vpMPs = mpAtlas->GetAllMapPoints();
+    sort(vpKFs.begin(), vpKFs.end(), KeyFrame::lId);
+
+    ofstream fKFs(keyframes_file.c_str());
+    ofstream fMPs(map_points_file.c_str());
+    ofstream fObs(observations_file.c_str());
+    ofstream fFrames(full_frames_file.c_str());
+    ofstream fSummary(summary_file.c_str());
+
+    if(!fKFs.is_open() || !fMPs.is_open() || !fObs.is_open() || !fFrames.is_open() || !fSummary.is_open())
+    {
+        cerr << "ERROR: could not open one of the 3DGS export output files under " << dirname << endl;
+        return;
+    }
+
+    fKFs << std::fixed;
+    fMPs << std::fixed;
+    fObs << std::fixed;
+    fFrames << std::fixed;
+    fSummary << std::fixed;
+
+    size_t exported_kfs = 0;
+    size_t skipped_bad_kfs = 0;
+    size_t exported_mps = 0;
+    size_t skipped_bad_mps = 0;
+    size_t exported_obs = 0;
+    size_t exported_full_frames = 0;
+    size_t skipped_lost_full_frames = 0;
+    size_t skipped_bad_ref_full_frames = 0;
+
+    for(KeyFrame* pKF : vpKFs)
+    {
+        if(!pKF || pKF->isBad())
+        {
+            ++skipped_bad_kfs;
+            continue;
+        }
+
+        const Sophus::SE3f Tcw = pKF->GetPose();
+        const Sophus::SE3f Twc = pKF->GetPoseInverse();
+
+        fKFs << "{" 
+             << "\"kf_id\":" << pKF->mnId << ","
+             << "\"timestamp\":" << std::setprecision(9) << pKF->mTimeStamp << ","
+             << "\"Tcw\":" << MatrixToJsonArray(Tcw.matrix()) << ","
+             << "\"Twc\":" << MatrixToJsonArray(Twc.matrix()) << ","
+             << "\"camera\":\"cam0_or_left\"," 
+             << "\"n_keypoints\":" << pKF->N << ","
+             << "\"bad\":false"
+             << "}" << endl;
+        ++exported_kfs;
+    }
+
+    for(MapPoint* pMP : vpMPs)
+    {
+        if(!pMP || pMP->isBad())
+        {
+            ++skipped_bad_mps;
+            continue;
+        }
+
+        const Eigen::Vector3f xyz = pMP->GetWorldPos();
+        const std::map<KeyFrame*,std::tuple<int,int,int,int>> observations = pMP->GetObservations();
+
+        fMPs << "{" 
+             << "\"mp_id\":" << pMP->mnId << ","
+             << "\"xyz\":[" << std::setprecision(9) << xyz.x() << "," << xyz.y() << "," << xyz.z() << "],"
+             << "\"n_obs\":" << observations.size() << ","
+             << "\"bad\":false"
+             << "}" << endl;
+        ++exported_mps;
+
+        for(const auto &obs_pair : observations)
+        {
+            KeyFrame* pKF = obs_pair.first;
+            if(!pKF || pKF->isBad())
+                continue;
+
+            const auto &idx_tuple = obs_pair.second;
+            const int obs_indices[4] = {
+                std::get<0>(idx_tuple),
+                std::get<1>(idx_tuple),
+                std::get<2>(idx_tuple),
+                std::get<3>(idx_tuple)
+            };
+
+            for(int camera_slot = 0; camera_slot < 4; ++camera_slot)
+            {
+                const int kp_idx = obs_indices[camera_slot];
+                if(kp_idx < 0)
+                    continue;
+
+                const cv::KeyPoint &kp = pKF->GetKey(kp_idx);
+                fObs << "{" 
+                     << "\"mp_id\":" << pMP->mnId << ","
+                     << "\"kf_id\":" << pKF->mnId << ","
+                     << "\"obs_tuple\":[" << std::get<0>(idx_tuple) << "," << std::get<1>(idx_tuple) << "," << std::get<2>(idx_tuple) << "," << std::get<3>(idx_tuple) << "],"
+                     << "\"camera_slot\":" << camera_slot << ","
+                     << "\"keypoint_idx\":" << kp_idx << ","
+                     << "\"uv\":[" << std::setprecision(9) << kp.pt.x << "," << kp.pt.y << "]"
+                     << "}" << endl;
+                ++exported_obs;
+            }
+        }
+    }
+
+    int frame_id = 0;
+    list<ORB_SLAM3::KeyFrame*>::iterator lRit = mpTracker->mlpReferences.begin();
+    list<double>::iterator lT = mpTracker->mlFrameTimes.begin();
+    list<bool>::iterator lbL = mpTracker->mlbLost.begin();
+    for(list<Sophus::SE3f>::iterator lit = mpTracker->mlRelativeFramePoses.begin(),
+        lend = mpTracker->mlRelativeFramePoses.end(); lit != lend; ++lit, ++lRit, ++lT, ++lbL, ++frame_id)
+    {
+        if(*lbL)
+        {
+            fFrames << "{" 
+                    << "\"frame_id\":" << frame_id << ","
+                    << "\"timestamp\":" << std::setprecision(9) << *lT << ","
+                    << "\"camera\":\"cam0_or_left\"," 
+                    << "\"valid\":false,"
+                    << "\"tracking_lost\":true"
+                    << "}" << endl;
+            ++skipped_lost_full_frames;
+            continue;
+        }
+
+        KeyFrame* pKF = *lRit;
+        Sophus::SE3f Trw;
+
+        while(pKF && pKF->isBad())
+        {
+            Trw = Trw * pKF->mTcp;
+            pKF = pKF->GetParent();
+        }
+
+        if(!pKF)
+        {
+            fFrames << "{" 
+                    << "\"frame_id\":" << frame_id << ","
+                    << "\"timestamp\":" << std::setprecision(9) << *lT << ","
+                    << "\"camera\":\"cam0_or_left\"," 
+                    << "\"valid\":false,"
+                    << "\"tracking_lost\":false,"
+                    << "\"reference_keyframe_missing\":true"
+                    << "}" << endl;
+            ++skipped_bad_ref_full_frames;
+            continue;
+        }
+
+        // Keep the raw ORB map world frame used by keyframes.jsonl and map_points.jsonl.
+        // Unlike SaveTrajectoryTUM(), this intentionally does NOT multiply by Two.
+        Trw = Trw * pKF->GetPose();
+        const Sophus::SE3f Tcw = (*lit) * Trw;
+        const Sophus::SE3f Twc = Tcw.inverse();
+
+        fFrames << "{" 
+                << "\"frame_id\":" << frame_id << ","
+                << "\"timestamp\":" << std::setprecision(9) << *lT << ","
+                << "\"Tcw\":" << MatrixToJsonArray(Tcw.matrix()) << ","
+                << "\"Twc\":" << MatrixToJsonArray(Twc.matrix()) << ","
+                << "\"reference_kf_id\":" << pKF->mnId << ","
+                << "\"camera\":\"cam0_or_left\"," 
+                << "\"valid\":true"
+                << "}" << endl;
+        ++exported_full_frames;
+    }
+
+    fSummary << "number of keyframes exported: " << exported_kfs << endl;
+    fSummary << "number of map points exported: " << exported_mps << endl;
+    fSummary << "number of observations exported: " << exported_obs << endl;
+    fSummary << "number of full frames exported: " << exported_full_frames << endl;
+    fSummary << "skipped bad keyframes: " << skipped_bad_kfs << endl;
+    fSummary << "skipped bad map points: " << skipped_bad_mps << endl;
+    fSummary << "skipped lost full frames: " << skipped_lost_full_frames << endl;
+    fSummary << "skipped bad-reference full frames: " << skipped_bad_ref_full_frames << endl;
+    fSummary << "whether uv was exported: yes" << endl;
+    fSummary << "Tcw convention note: Tcw is world-to-camera pose from KeyFrame::GetPose(); Twc is the inverse from KeyFrame::GetPoseInverse()." << endl;
+    fSummary << "full frame convention note: full_frames_raw_world.jsonl uses the same raw ORB map world frame as keyframes.jsonl and does not apply the SaveTrajectoryTUM() Two normalization." << endl;
+    fSummary << "observation tuple note: obs_tuple stores [left,right,sideleft,sideright] global keypoint indices from MapPoint::GetObservations()." << endl;
+    fSummary << "files written:" << endl;
+    fSummary << "  " << keyframes_file << endl;
+    fSummary << "  " << map_points_file << endl;
+    fSummary << "  " << observations_file << endl;
+    fSummary << "  " << full_frames_file << endl;
+    fSummary << "  " << summary_file << endl;
 }
 
 void System::SaveTrajectoryEuRoC(const string &filename)
@@ -1628,4 +1890,3 @@ string System::CalculateCheckSum(string filename, int type)
 }
 
 } //namespace ORB_SLAM
-

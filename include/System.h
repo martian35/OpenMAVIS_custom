@@ -170,6 +170,7 @@ public:
 
     void SaveTrajectoryEuRoC(const string &filename, Map* pMap);
     void SaveKeyFrameTrajectoryEuRoC(const string &filename, Map* pMap);
+    void SaveKeyFrameDatasetFor3DGS(const string &dirname);
 
     // Save data used for initialization debug
     void SaveDebugData(const int &iniIdx);

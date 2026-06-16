@@ -18,6 +18,7 @@
 
 #include<iostream>
 #include<algorithm>
+#include<cstdlib>
 #include<fstream>
 #include<iomanip>
 #include<chrono>
@@ -246,6 +247,12 @@ int main(int argc, char **argv)
     {
         SLAM.SaveTrajectoryEuRoC("CameraTrajectory.txt");
         SLAM.SaveKeyFrameTrajectoryEuRoC("KeyFrameTrajectory.txt");
+    }
+
+    const char* export_3dgs_dir = std::getenv("OPENMAVIS_EXPORT_3DGS_DIR");
+    if(export_3dgs_dir && export_3dgs_dir[0] != '\0')
+    {
+        SLAM.SaveKeyFrameDatasetFor3DGS(export_3dgs_dir);
     }
 
     return 0;
